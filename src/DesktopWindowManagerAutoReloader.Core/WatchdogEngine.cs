@@ -89,9 +89,9 @@ public sealed class WatchdogEngine
         {
             // 仍然做一次轻量采样，让界面能显示当前占用。
             // 冷却期的目的是不执行处置动作，不是停止观察。
-            // 用较短的窗口，冷却期内不必占用那么长的采样时间。
+            // 用常规窗口，冷却期内同样按真实占用显示。
             LastSamplePercent = _host.SampleCpuPercent(
-                Math.Min(config.SampleIntervalSeconds, config.ConfirmSampleSeconds));
+                Math.Min(config.SampleWindowSeconds, config.ConfirmSampleSeconds));
 
             return $"处于冷却期，当前占用 {LastSamplePercent:F1}%，本次不检测。";
         }
@@ -119,7 +119,9 @@ public sealed class WatchdogEngine
     /// </summary>
     private string TickHealthy(AppConfig config)
     {
-        LastSamplePercent = _host.SampleCpuPercent(config.SampleIntervalSeconds);
+        // 采样窗口与采样间隔是两个独立参数：
+        // 前者决定一次读数覆盖多长的时间，后者决定多久读一次。
+        LastSamplePercent = _host.SampleCpuPercent(config.SampleWindowSeconds);
 
         if (LastSamplePercent < config.ThresholdPercent)
         {

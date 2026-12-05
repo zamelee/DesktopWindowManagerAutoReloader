@@ -27,6 +27,7 @@ public sealed class SettingsForm : Form
 
     private readonly NumericUpDown _thresholdInput = new();
     private readonly NumericUpDown _sampleIntervalInput = new();
+    private readonly NumericUpDown _sampleWindowInput = new();
     private readonly NumericUpDown _confirmCountInput = new();
     private readonly NumericUpDown _confirmSampleInput = new();
     private readonly NumericUpDown _traceSecondsInput = new();
@@ -76,7 +77,7 @@ public sealed class SettingsForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ClientSize = new Size(520, 500);
+        ClientSize = new Size(520, 530);
         BackColor = Theme.Background;
         Font = new Font("Microsoft YaHei UI", 9f);
 
@@ -85,12 +86,12 @@ public sealed class SettingsForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(18),
             ColumnCount = 2,
-            RowCount = 17,
+            RowCount = 18,
             BackColor = Theme.Background,
         };
 
         // 所有行按内容撑开高度，否则提示文字会被裁掉。
-        for (int i = 0; i < 17; i++)
+        for (int i = 0; i < 18; i++)
         {
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         }
@@ -114,27 +115,29 @@ public sealed class SettingsForm : Form
             SettingsModel.ThresholdMin, SettingsModel.ThresholdMax);
         AddNumber(layout, 6, _sampleIntervalInput, "settings.label.sampleInterval",
             SettingsModel.SampleIntervalMin, SettingsModel.SampleIntervalMax);
-        AddNumber(layout, 7, _confirmCountInput, "settings.label.confirmCount",
+        AddNumber(layout, 7, _sampleWindowInput, "settings.label.sampleWindow",
+            SettingsModel.SampleWindowMin, SettingsModel.SampleWindowMax);
+        AddNumber(layout, 8, _confirmCountInput, "settings.label.confirmCount",
             SettingsModel.ConfirmCountMin, SettingsModel.ConfirmCountMax);
-        AddNumber(layout, 8, _confirmSampleInput, "settings.label.confirmSample",
+        AddNumber(layout, 9, _confirmSampleInput, "settings.label.confirmSample",
             SettingsModel.ConfirmSampleMin, SettingsModel.ConfirmSampleMax);
-        AddNumber(layout, 9, _cooldownInput, "settings.label.cooldown",
+        AddNumber(layout, 10, _cooldownInput, "settings.label.cooldown",
             SettingsModel.CooldownMin, SettingsModel.CooldownMax);
 
         // 证据保留策略：份数与单份体积上限。
-        AddNumber(layout, 10, _maxTraceFilesInput, "settings.label.maxTraceFiles",
+        AddNumber(layout, 11, _maxTraceFilesInput, "settings.label.maxTraceFiles",
             SettingsModel.MaxTraceFilesMin, SettingsModel.MaxTraceFilesMax);
-        AddNumber(layout, 11, _maxTraceSizeInput, "settings.label.maxTraceSize",
+        AddNumber(layout, 12, _maxTraceSizeInput, "settings.label.maxTraceSize",
             SettingsModel.MaxTraceSizeMin, SettingsModel.MaxTraceSizeMax);
 
         // 证据区
-        AddSection(layout, 12, "settings.section.evidence");
+        AddSection(layout, 13, "settings.section.evidence");
 
-        AddCheck(layout, 13, _captureTraceBox, "settings.check.captureTrace");
-        AddHint(layout, 14, "settings.check.captureTrace.hint");
+        AddCheck(layout, 14, _captureTraceBox, "settings.check.captureTrace");
+        AddHint(layout, 15, "settings.check.captureTrace.hint");
 
         // 语言区
-        AddSection(layout, 15, "settings.section.language");
+        AddSection(layout, 16, "settings.section.language");
 
         _languageLabel = new Label
         {
@@ -151,8 +154,8 @@ public sealed class SettingsForm : Form
             _languageBox.Items.Add(LanguageDisplayName(lang));
         }
 
-        layout.Controls.Add(_languageLabel, 0, 16);
-        layout.Controls.Add(_languageBox, 1, 16);
+        layout.Controls.Add(_languageLabel, 0, 17);
+        layout.Controls.Add(_languageBox, 1, 17);
 
         // 按钮栏
         var buttons = new FlowLayoutPanel
@@ -289,6 +292,7 @@ public sealed class SettingsForm : Form
 
         SetNumber(_thresholdInput, config.ThresholdPercent);
         SetNumber(_sampleIntervalInput, config.SampleIntervalSeconds);
+        SetNumber(_sampleWindowInput, config.SampleWindowSeconds);
         SetNumber(_confirmCountInput, config.ConfirmCount);
         SetNumber(_confirmSampleInput, config.ConfirmSampleSeconds);
         SetNumber(_traceSecondsInput, config.TraceSeconds);
@@ -312,6 +316,7 @@ public sealed class SettingsForm : Form
             captureTrace: _captureTraceBox.Checked,
             threshold: (int)_thresholdInput.Value,
             sampleInterval: (int)_sampleIntervalInput.Value,
+            sampleWindow: (int)_sampleWindowInput.Value,
             confirmCount: (int)_confirmCountInput.Value,
             confirmSample: (int)_confirmSampleInput.Value,
             traceSeconds: (int)_traceSecondsInput.Value,

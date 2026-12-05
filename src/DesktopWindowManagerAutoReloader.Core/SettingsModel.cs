@@ -31,6 +31,12 @@ public static class SettingsModel
     /// <summary>采样间隔的上限（秒）。</summary>
     public const int SampleIntervalMax = 3600;
 
+    /// <summary>采样窗口时长的取值范围（秒）。</summary>
+    public const int SampleWindowMin = 1;
+
+    /// <summary>采样窗口时长的上限（秒）。</summary>
+    public const int SampleWindowMax = 600;
+
     /// <summary>确认次数的取值范围。</summary>
     public const int ConfirmCountMin = 1;
 
@@ -79,6 +85,7 @@ public static class SettingsModel
     /// <param name="captureTrace">是否抓取证据。</param>
     /// <param name="threshold">触发阈值。</param>
     /// <param name="sampleInterval">采样间隔。</param>
+    /// <param name="sampleWindow">单次采样的时间窗口。</param>
     /// <param name="confirmCount">确认次数。</param>
     /// <param name="confirmSample">确认采样时长。</param>
     /// <param name="traceSeconds">取证时长。</param>
@@ -94,6 +101,7 @@ public static class SettingsModel
         bool captureTrace,
         int threshold,
         int sampleInterval,
+        int sampleWindow,
         int confirmCount,
         int confirmSample,
         int traceSeconds,
@@ -109,6 +117,7 @@ public static class SettingsModel
             CaptureTrace = captureTrace,
             ThresholdPercent = Math.Clamp(threshold, ThresholdMin, ThresholdMax),
             SampleIntervalSeconds = Math.Clamp(sampleInterval, SampleIntervalMin, SampleIntervalMax),
+            SampleWindowSeconds = Math.Clamp(sampleWindow, SampleWindowMin, SampleWindowMax),
             ConfirmCount = Math.Clamp(confirmCount, ConfirmCountMin, ConfirmCountMax),
             ConfirmSampleSeconds = Math.Clamp(confirmSample, ConfirmSampleMin, ConfirmSampleMax),
             TraceSeconds = Math.Clamp(traceSeconds, TraceSecondsMin, TraceSecondsMax),

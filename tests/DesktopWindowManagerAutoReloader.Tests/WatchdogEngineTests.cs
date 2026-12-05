@@ -297,7 +297,7 @@ public class WatchdogEngineTests
     {
         var (engine, host, _) = Build(c =>
         {
-            c.SampleIntervalSeconds = 15;
+            c.SampleWindowSeconds = 5;
             c.ConfirmSampleSeconds = 7;
         });
 
@@ -307,8 +307,25 @@ public class WatchdogEngineTests
         engine.Tick();
         engine.Tick();
 
-        Assert.Equal(15, host.SampleWindows[0]);
+        Assert.Equal(5, host.SampleWindows[0]);
         Assert.Equal(7, host.SampleWindows[1]);
+    }
+
+    [Fact]
+    public void 健康阶段使用配置中指定的单次采样时长()
+    {
+        var (engine, host, _) = Build(c =>
+        {
+            c.SampleIntervalSeconds = 15;
+            c.SampleWindowSeconds = 4;
+        });
+
+        host.Samples.Enqueue(20);
+
+        engine.Tick();
+
+        // 采样窗口与采样间隔解耦：间隔决定多久读一次，窗口决定一次读数覆盖多久。
+        Assert.Equal(4, host.SampleWindows[0]);
     }
 
     [Fact]

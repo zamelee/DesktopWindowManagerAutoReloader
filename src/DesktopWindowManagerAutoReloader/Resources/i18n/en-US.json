@@ -57,6 +57,7 @@
   "settings.check.captureTrace.hint": "Turning this off removes the ability to locate the root cause. Keep it on.",
   "settings.label.threshold": "Trigger threshold (%)",
   "settings.label.sampleInterval": "Sample interval (seconds)",
+  "settings.label.sampleWindow": "Sample window (seconds)",
   "settings.label.confirmCount": "Confirmation count",
   "settings.label.confirmSample": "Confirmation sample window (seconds)",
   "settings.label.traceSeconds": "Trace duration (seconds)",

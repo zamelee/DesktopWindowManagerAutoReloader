@@ -205,6 +205,7 @@ internal static class Program
         private readonly TrayIcon _tray;
         private readonly MainForm _mainForm;
         private readonly System.Windows.Forms.Timer _timer;
+        private readonly CheckScheduler _scheduler = new();
         private readonly CancellationTokenSource _pipeShutdown = new();
         private AppConfig _config;
         private int _recoveryCount;
@@ -235,7 +236,7 @@ internal static class Program
             _tray.UpdateState(WatchdogState.Healthy);
 
             _mainForm = new MainForm(_i18n, () => _config, SaveConfig, Log);
-            _mainForm.CheckRequested += () => RunCheck(manual: true);
+            _mainForm.CheckRequested += () => StartCheck(manual: true);
             _mainForm.RestartRequested += () => RunRestart();
             _mainForm.SettingsRequested += () => OpenSettings();
             _mainForm.ExportRequested += () => ExportEvents();
@@ -243,7 +244,7 @@ internal static class Program
             _mainForm.AutoStartChanged += SetAutoStart;
 
             _tray.OpenMain += () => ShowMainForm();
-            _tray.CheckNow += () => RunCheck(manual: true);
+            _tray.CheckNow += () => StartCheck(manual: true);
             _tray.OpenSettings += () => OpenSettings();
             _tray.RestartNow += () => RunRestart();
             _tray.AutoStartChanged += SetAutoStart;
@@ -259,7 +260,7 @@ internal static class Program
                 Interval = Math.Max(1, _config.SampleIntervalSeconds) * 1000,
             };
 
-            _timer.Tick += (_, _) => RunCheck(manual: false);
+            _timer.Tick += (_, _) => StartCheck(manual: false);
             _timer.Start();
 
             StartPipeListener();
@@ -268,7 +269,7 @@ internal static class Program
             _mainForm.UpdateStatistics(_recoveryCount, _lastRecovery);
 
             // 启动后先做一次检测，让用户立刻看到真实占用。
-            _ = Task.Run(() => RunCheck(manual: false));
+            StartCheck(manual: false);
 
             // 消息循环启动后，WindowsFormsSynchronizationContext 才会绑定到 UI 线程。
             // 用一次性 Idle 事件捕获它，供管道监听等后台任务调度使用。
@@ -361,6 +362,48 @@ internal static class Program
         }
 
         /// <summary>
+        /// 发起一次检测。
+        /// </summary>
+        /// <remarks>
+        /// 检测必须放在后台线程执行：采样要连续等待几秒，
+        /// 若占用 UI 线程，界面、托盘菜单与图表会在这段时间里完全无响应。
+        /// 同一时刻只允许一次检测，手动请求会排队补做而不是被丢弃。
+        /// </remarks>
+        /// <param name="manual">是否为用户手动触发。</param>
+        private void StartCheck(bool manual)
+        {
+            if (!_scheduler.TryAcquire(manual))
+            {
+                return;
+            }
+
+            _ = Task.Run(() => RunCheckLoop(manual));
+        }
+
+        /// <summary>
+        /// 检测循环，直到没有排队的手动请求为止。
+        /// </summary>
+        /// <param name="manual">本次是否为手动触发。</param>
+        private void RunCheckLoop(bool manual)
+        {
+            bool runManual = manual;
+
+            while (true)
+            {
+                RunCheck(runManual);
+
+                // Release 返回 true 表示期间收到过手动请求，
+                // 执行权仍在手上，接着补做一次手动检测。
+                if (!_scheduler.Release())
+                {
+                    return;
+                }
+
+                runManual = true;
+            }
+        }
+
+        /// <summary>
         /// 执行一次检测。
         /// </summary>
         /// <param name="manual">是否为手动触发。</param>
@@ -416,17 +459,43 @@ internal static class Program
                 _lastRecovery = watchdogEvent.Timestamp;
 
                 _mainForm.UpdateStatistics(_recoveryCount, _lastRecovery);
-                _tray.Notify(
+                PostToUi(() => _tray.Notify(
                     _i18n.Get("app.name"),
-                    _i18n.Get("tray.notify.recovered"));
+                    _i18n.Get("tray.notify.recovered")));
             }
             else
             {
-                _tray.Notify(
+                PostToUi(() => _tray.Notify(
                     _i18n.Get("app.name"),
                     _i18n.Get("tray.notify.failed", watchdogEvent.CpuPercent),
-                    isError: true);
+                    isError: true));
             }
+        }
+
+        /// <summary>
+        /// 把操作切换到界面线程执行。
+        /// </summary>
+        /// <remarks>
+        /// 检测跑在后台线程上，而托盘气泡提示属于界面操作，
+        /// 必须回到 UI 线程才能安全调用。
+        /// 消息循环尚未启动时没有可用的同步上下文，直接执行。
+        /// </remarks>
+        /// <param name="action">要执行的操作。</param>
+        private void PostToUi(Action action)
+        {
+            if (_uiContext is not null)
+            {
+                _uiContext.Post(_ => action(), null);
+                return;
+            }
+
+            if (_mainForm.IsHandleCreated)
+            {
+                _mainForm.BeginInvoke(action);
+                return;
+            }
+
+            action();
         }
 
         /// <summary>
@@ -445,14 +514,19 @@ internal static class Program
                 return;
             }
 
-            bool success = _host.RestartTarget();
+            // 重启要等新的 DWM 进程起来，期间还伴随一次黑屏，
+            // 放在后台线程执行，界面才不会假死。
+            _ = Task.Run(() =>
+            {
+                bool success = _host.RestartTarget();
 
-            _tray.Notify(
-                _i18n.Get("app.name"),
-                success
-                    ? _i18n.Get("tray.notify.recovered")
-                    : _i18n.Get("tray.notify.failed", _engine.LastSamplePercent),
-                isError: !success);
+                PostToUi(() => _tray.Notify(
+                    _i18n.Get("app.name"),
+                    success
+                        ? _i18n.Get("tray.notify.recovered")
+                        : _i18n.Get("tray.notify.failed", _engine.LastSamplePercent),
+                    isError: !success));
+            });
         }
 
         /// <summary>

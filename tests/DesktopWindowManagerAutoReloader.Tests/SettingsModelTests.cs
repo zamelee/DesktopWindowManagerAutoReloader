@@ -28,6 +28,7 @@ public class SettingsModelTests
         bool captureTrace = true,
         int threshold = 90,
         int sampleInterval = 15,
+        int sampleWindow = 5,
         int confirmCount = 6,
         int confirmSample = 10,
         int traceSeconds = 30,
@@ -43,6 +44,7 @@ public class SettingsModelTests
             captureTrace,
             threshold,
             sampleInterval,
+            sampleWindow,
             confirmCount,
             confirmSample,
             traceSeconds,
@@ -93,6 +95,17 @@ public class SettingsModelTests
     }
 
     [Fact]
+    public void 采样窗口越界时被夹取()
+    {
+        Assert.Equal(
+            SettingsModel.SampleWindowMin,
+            Create(sampleWindow: 0).SampleWindowSeconds);
+        Assert.Equal(
+            SettingsModel.SampleWindowMax,
+            Create(sampleWindow: 999999).SampleWindowSeconds);
+    }
+
+    [Fact]
     public void 确认次数越界时被夹取()
     {
         Assert.Equal(
@@ -130,6 +143,7 @@ public class SettingsModelTests
             captureTrace: true,
             threshold: 90,
             sampleInterval: 15,
+            sampleWindow: 5,
             confirmCount: 6,
             confirmSample: 10,
             traceSeconds: 30,

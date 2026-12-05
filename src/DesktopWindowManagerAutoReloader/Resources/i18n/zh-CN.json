@@ -57,6 +57,7 @@
   "settings.check.captureTrace.hint": "关闭后无法定位根因，建议保持开启。",
   "settings.label.threshold": "触发阈值（%）",
   "settings.label.sampleInterval": "采样间隔（秒）",
+  "settings.label.sampleWindow": "单次采样时长（秒）",
   "settings.label.confirmCount": "确认次数",
   "settings.label.confirmSample": "确认采样时长（秒）",
   "settings.label.traceSeconds": "取证时长（秒）",

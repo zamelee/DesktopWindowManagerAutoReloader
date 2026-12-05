@@ -25,6 +25,17 @@ public sealed class AppConfig
     /// <summary>采样间隔（秒）。</summary>
     public int SampleIntervalSeconds { get; set; } = 15;
 
+    /// <summary>
+    /// 每次采样占用的时间窗口（秒）。
+    /// </summary>
+    /// <remarks>
+    /// 采样必须在一段连续时间内统计进程 CPU 时间才能得到可信的百分比，
+    /// 但这个等待过程不应阻塞界面，因此检测在后台线程执行，
+    /// 窗口长度与采样间隔解耦：窗口越短，界面上的数字越贴近当前真实占用。
+    /// 默认 5 秒是个折中——既能反映瞬时占用，又不至于让曲线因窗口过短而抖动。
+    /// </remarks>
+    public int SampleWindowSeconds { get; set; } = 5;
+
     /// <summary>确认阶段需要连续超阈值的次数。</summary>
     public int ConfirmCount { get; set; } = 6;
 
@@ -75,6 +86,7 @@ public sealed class AppConfig
     {
         ThresholdPercent = Math.Clamp(ThresholdPercent, 10, 1000);
         SampleIntervalSeconds = Math.Clamp(SampleIntervalSeconds, 1, 3600);
+        SampleWindowSeconds = Math.Clamp(SampleWindowSeconds, 1, 600);
         ConfirmCount = Math.Clamp(ConfirmCount, 1, 100);
         ConfirmSampleSeconds = Math.Clamp(ConfirmSampleSeconds, 1, 600);
         TraceSeconds = Math.Clamp(TraceSeconds, 0, 600);

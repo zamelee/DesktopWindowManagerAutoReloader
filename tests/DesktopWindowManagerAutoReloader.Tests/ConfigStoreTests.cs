@@ -52,6 +52,7 @@ public class ConfigStoreTests : IDisposable
 
         Assert.Equal(90, config.ThresholdPercent);
         Assert.Equal(15, config.SampleIntervalSeconds);
+        Assert.Equal(5, config.SampleWindowSeconds);
         Assert.Equal("zh-CN", config.Language);
         Assert.False(store.LastLoadWasCorrupted);
     }
