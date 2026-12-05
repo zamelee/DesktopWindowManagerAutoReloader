@@ -30,6 +30,15 @@ Windows 桌面的交互卡顿（打字延迟、鼠标迟滞）有一个隐蔽的
 
 重复运行 exe 不会启动第二个实例，而是把已有实例的主窗口唤到前台。
 
+也可以用命令行开关管理开机自启，不打开界面：
+
+```powershell
+DesktopWindowManagerAutoReloader.exe --autostart-on    # 开启开机自启
+DesktopWindowManagerAutoReloader.exe --autostart-off   # 关闭开机自启
+```
+
+执行结果会写入 `%LOCALAPPDATA%\DesktopWindowManagerAutoReloader\logs\app.log`。
+
 ## 处理流程
 
 ```

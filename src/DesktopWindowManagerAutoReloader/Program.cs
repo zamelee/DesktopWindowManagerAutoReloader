@@ -23,8 +23,15 @@ internal static class Program
     /// 程序入口。
     /// </summary>
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        // 命令行开关：不启动界面，只调整开机自启设置后退出。
+        // 这样用户可以在不打开界面的情况下管理自启，也便于脚本调用。
+        if (HandleCommandLine(args))
+        {
+            return;
+        }
+
         // 单实例检查：已有实例时激活其窗口并退出，避免两个进程同时监控。
         using var mutex = new Mutex(true, MutexName, out bool isFirstInstance);
 
@@ -46,6 +53,73 @@ internal static class Program
         // 主窗体是托盘常驻的载体，启动时隐藏，关闭时也隐藏。
         // 用真实窗体驱动消息循环，Show() 与 BeginInvoke 才能正常工作。
         Application.Run(context.MainForm!);
+    }
+
+    /// <summary>
+    /// 处理命令行开关。
+    /// </summary>
+    /// <remarks>
+    /// 支持 <c>--autostart-on</c> 与 <c>--autostart-off</c>。
+    /// 这类调用不进入监控流程，调整完注册表立即退出。
+    /// </remarks>
+    /// <param name="args">命令行参数。</param>
+    /// <returns>已处理该调用则返回 true。</returns>
+    private static bool HandleCommandLine(string[] args)
+    {
+        // 记录收到的原始参数，便于排查单文件发布时的参数传递问题。
+        try
+        {
+            Directory.CreateDirectory(ConfigPaths.LogDirectory);
+            File.AppendAllText(
+                Path.Combine(ConfigPaths.LogDirectory, "app.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} 收到命令行参数："
+                + $"[{string.Join(" ", args)}]{Environment.NewLine}");
+        }
+        catch
+        {
+            // 日志失败不影响功能。
+        }
+
+        bool? desired = null;
+
+        foreach (string arg in args)
+        {
+            switch (arg.ToLowerInvariant())
+            {
+                case "--autostart-on":
+                    desired = true;
+                    break;
+
+                case "--autostart-off":
+                    desired = false;
+                    break;
+            }
+        }
+
+        if (desired is null)
+        {
+            return false;
+        }
+
+        bool ok = AutoStart.Set(desired.Value);
+
+        // 程序是 WinExe，标准输出不可见，
+        // 因此把结果写进日志，命令行调用者可以去日志里确认。
+        try
+        {
+            Directory.CreateDirectory(ConfigPaths.LogDirectory);
+            File.AppendAllText(
+                Path.Combine(ConfigPaths.LogDirectory, "app.log"),
+                $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} "
+                + $"命令行设置开机自启为{(desired.Value ? "开启" : "关闭")}，"
+                + $"结果：{(ok ? "成功" : "失败")}{Environment.NewLine}");
+        }
+        catch
+        {
+            // 日志写入失败不影响设置本身。
+        }
+
+        return true;
     }
 
     /// <summary>
