@@ -30,6 +30,9 @@ internal sealed class FakeWatchdogHost : IWatchdogHost
     /// <summary>是否处于冷却期。</summary>
     public bool Cooldown { get; set; }
 
+    /// <summary>记录活动的调用次数。</summary>
+    public int MarkActivityCallCount { get; private set; }
+
     /// <summary>取证的调用次数。</summary>
     public int TraceCallCount { get; private set; }
 
@@ -69,4 +72,10 @@ internal sealed class FakeWatchdogHost : IWatchdogHost
 
     /// <inheritdoc />
     public bool IsInCooldown() => Cooldown;
+
+    /// <inheritdoc />
+    public void MarkActivity()
+    {
+        MarkActivityCallCount++;
+    }
 }

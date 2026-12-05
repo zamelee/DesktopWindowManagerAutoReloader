@@ -254,14 +254,17 @@ public class WatchdogEngineTests
     }
 
     [Fact]
-    public void 处于冷却期时跳过检测且不产生任何动作()
+    public void 处于冷却期时不执行处置动作但仍显示占用()
     {
         var (engine, host, _) = Build();
         host.Cooldown = true;
+        host.Samples.Enqueue(25);
 
         string result = engine.Tick();
 
-        Assert.Equal(0, host.SampleCallCount);
+        // 冷却期只禁止处置动作，观察仍在继续，界面才能显示真实占用。
+        Assert.Equal(1, host.SampleCallCount);
+        Assert.Equal(25, engine.LastSamplePercent);
         Assert.Equal(0, host.TraceCallCount);
         Assert.Equal(0, host.RestartCallCount);
         Assert.Contains("冷却期", result);
@@ -311,6 +314,44 @@ public class WatchdogEngineTests
 
         Assert.Equal(WatchdogState.Healthy, engine.State);
         Assert.Equal(0, engine.ConsecutiveAboveThreshold);
+    }
+
+    [Fact]
+    public void 只取证不恢复时同样进入冷却期()
+    {
+        var (engine, host, _) = Build(c =>
+        {
+            c.ConfirmCount = 1;
+            c.AutoRecover = false;
+        });
+
+        host.Samples.Enqueue(120);
+        host.Samples.Enqueue(120);
+
+        engine.Tick();
+        engine.Tick();
+
+        // 取证后必须记入冷却，否则每轮采样都会重复抓取 160MB 的 ETW。
+        Assert.Equal(1, host.MarkActivityCallCount);
+    }
+
+    [Fact]
+    public void 执行恢复后进入冷却期()
+    {
+        var (engine, host, _) = Build(c =>
+        {
+            c.ConfirmCount = 1;
+            c.AutoRecover = true;
+        });
+
+        host.Samples.Enqueue(120);
+        host.Samples.Enqueue(120);
+        host.Samples.Enqueue(120);
+
+        engine.Tick();
+        engine.Tick();
+
+        Assert.Equal(1, host.MarkActivityCallCount);
     }
 
     [Fact]

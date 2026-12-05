@@ -105,6 +105,16 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
 
         _log?.Invoke($"开始抓取 ETW 证据（{seconds} 秒）…");
 
+        var stopwatch = Stopwatch.StartNew();
+
+        // WPR 是全局单实例，会话未干净结束时新的 -start 会直接失败。
+        // 先探测并清理残留会话，避免取证永远无法进行。
+        if (!EnsureWprIdle())
+        {
+            _log?.Invoke("WPR 存在未结束的会话，本次跳过取证。");
+            return null;
+        }
+
         var startInfo = new ProcessStartInfo(wpr)
         {
             Arguments = "-start CPU -filemode",
@@ -122,7 +132,12 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
                 return null;
             }
 
-            startProcess.WaitForExit();
+            if (!startProcess.WaitForExit(30_000))
+            {
+                _log?.Invoke("wpr 启动超时，强制结束。");
+                startProcess.Kill(entireProcessTree: true);
+                return null;
+            }
 
             if (startProcess.ExitCode != 0)
             {
@@ -150,7 +165,14 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
                 return null;
             }
 
-            stopProcess.WaitForExit();
+            // WPR 的 -stop 阶段要合并与压缩 trace，实测可能耗时数十秒。
+            // 给它一个上限，避免看护线程被无限期占用。
+            if (!stopProcess.WaitForExit(StopTimeoutMs))
+            {
+                _log?.Invoke("wpr 停止超时，强制结束。");
+                stopProcess.Kill(entireProcessTree: true);
+                return null;
+            }
 
             if (stopProcess.ExitCode != 0)
             {
@@ -165,7 +187,11 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
             return null;
         }
 
-        _log?.Invoke($"证据已保存：{traceFile}");
+        stopwatch.Stop();
+        _log?.Invoke(
+            $"证据已保存：{traceFile}（耗时 {stopwatch.Elapsed.TotalSeconds:F0} 秒，"
+            + $"{new FileInfo(traceFile).Length / 1024 / 1024} MB）");
+
         CleanupOldTraces(directory);
         return traceFile;
     }
@@ -204,14 +230,11 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
             if (recreated is not null && recreated.Id != pid)
             {
                 _log?.Invoke($"目标进程已重建，新 PID={recreated.Id}。");
-                // 恢复成功后立即写入冷却标记，避免刚恢复就被再次判定为劣化。
-                MarkRecovery();
                 return true;
             }
         }
 
         _log?.Invoke("等待目标进程重建超时。");
-        MarkRecovery();
         return false;
     }
 
@@ -238,8 +261,10 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
         }
     }
 
-    /// <summary>记录一次恢复的时间，作为冷却期的起点。</summary>
-    public void MarkRecovery()
+    /// <summary>
+    /// 记录一次活动的时间，作为冷却期的起点。
+    /// </summary>
+    public void MarkActivity()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(CooldownMarker.Path)!);
         File.WriteAllText(CooldownMarker.Path, DateTimeOffset.Now.ToString("o"));
@@ -284,6 +309,91 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
     }
 
     /// <summary>
+    /// 确保没有残留的 WPR 录制会话。
+    /// </summary>
+    /// <remarks>
+    /// WPR 是全局单实例，上一次会话若没有正常结束，
+    /// 后续的 <c>-start</c> 会直接失败（实测退出码 -984076287），
+    /// 表现为取证静默失效。这里先用 <c>-status</c> 探测，
+    /// 发现有会话就把它停掉。
+    /// </remarks>
+    /// <returns>WPR 处于空闲状态返回 true。</returns>
+    private bool EnsureWprIdle()
+    {
+        string wpr = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System), "wpr.exe");
+
+        try
+        {
+            var statusInfo = new ProcessStartInfo(wpr)
+            {
+                Arguments = "-status",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            string statusOutput;
+
+            using (var statusProcess = Process.Start(statusInfo))
+            {
+                if (statusProcess is null)
+                {
+                    return true;
+                }
+
+                // 先等待退出再读输出，
+                // 否则 ReadToEnd 会在进程不退出时一直阻塞。
+                if (!statusProcess.WaitForExit(10_000))
+                {
+                    statusProcess.Kill(entireProcessTree: true);
+                    return true;
+                }
+
+                statusOutput = statusProcess.StandardOutput.ReadToEnd();
+            }
+
+            // WPR 空闲时输出 "WPR is not recording"，
+            // 录制中输出 "WPR recording is in progress..."。
+            // 注意前者也含 "recording" 字样，必须先判 "not recording"。
+            bool idle =
+                statusOutput.Contains("is not recording", StringComparison.OrdinalIgnoreCase)
+                || statusOutput.Contains("未在记录", StringComparison.OrdinalIgnoreCase);
+
+            if (idle)
+            {
+                return true;
+            }
+
+            _log?.Invoke("检测到残留的 WPR 会话，正在清理…");
+
+            // wpr -cancel 会直接丢弃当前录制，不需要输出文件。
+            var cleanupInfo = new ProcessStartInfo(wpr)
+            {
+                Arguments = "-cancel",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+
+            using (var cleanupProcess = Process.Start(cleanupInfo))
+            {
+                cleanupProcess?.WaitForExit(30_000);
+            }
+
+            _log?.Invoke("残留的 WPR 会话已清理。");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _log?.Invoke($"检查 WPR 状态失败：{ex.Message}");
+            return true;
+        }
+    }
+
+    /// <summary>
     /// 定位目标进程。
     /// </summary>
     /// <remarks>
@@ -321,4 +431,7 @@ public sealed class WindowsWatchdogHost : IWatchdogHost
             "DesktopWindowManagerAutoReloader",
             "last-recovery.txt");
     }
+
+    /// <summary>WPR 停止阶段的最长等待时间（毫秒）。</summary>
+    private const int StopTimeoutMs = 120_000;
 }

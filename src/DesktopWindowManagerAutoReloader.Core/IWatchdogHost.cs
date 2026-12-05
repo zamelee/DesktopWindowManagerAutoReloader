@@ -34,4 +34,14 @@ public interface IWatchdogHost
     /// </summary>
     /// <returns>处于冷却期则返回 true。</returns>
     bool IsInCooldown();
+
+    /// <summary>
+    /// 记录一次需要进入冷却期的活动。
+    /// </summary>
+    /// <remarks>
+    /// 恢复动作与取证动作都要调用它。
+    /// 只恢复不记录会导致恢复后立刻再次触发；
+    /// 只取证不记录会导致每轮采样都重复抓取 ETW，把磁盘占满。
+    /// </remarks>
+    void MarkActivity();
 }

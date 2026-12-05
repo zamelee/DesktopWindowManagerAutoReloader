@@ -1,6 +1,7 @@
 using DesktopWindowManagerAutoReloader.Core;
 using DesktopWindowManagerAutoReloader.Startup;
 using DesktopWindowManagerAutoReloader.UI;
+using System.IO.Pipes;
 
 namespace DesktopWindowManagerAutoReloader;
 
@@ -15,6 +16,9 @@ internal static class Program
     /// <summary>单实例互斥体名称。</summary>
     private const string MutexName = "Global\\DesktopWindowManagerAutoReloader";
 
+    /// <summary>用于唤醒已运行实例的命名管道名称。</summary>
+    private const string PipeName = "DesktopWindowManagerAutoReloader.Pipe";
+
     /// <summary>
     /// 程序入口。
     /// </summary>
@@ -26,7 +30,7 @@ internal static class Program
 
         if (!isFirstInstance)
         {
-            ActivateExistingInstance();
+            RequestExistingInstanceToShow();
             return;
         }
 
@@ -38,36 +42,45 @@ internal static class Program
             HandleException(e.ExceptionObject as Exception);
 
         var context = new AppContext();
-        Application.Run(context);
+
+        // 主窗体是托盘常驻的载体，启动时隐藏，关闭时也隐藏。
+        // 用真实窗体驱动消息循环，Show() 与 BeginInvoke 才能正常工作。
+        Application.Run(context.MainForm!);
     }
 
     /// <summary>
-    /// 尝试激活已运行实例的主窗口。
+    /// 通知已运行的实例显示主窗口。
     /// </summary>
-    private static void ActivateExistingInstance()
+    /// <remarks>
+    /// 主窗口以托盘方式常驻，启动时并不显示，因此没有窗口句柄可以枚举。
+    /// 改用命名管道做进程间通信：第一实例监听管道，第二实例发一条消息即可。
+    /// </remarks>
+    private static void RequestExistingInstanceToShow()
     {
         try
         {
-            // 通过枚举窗口找到已运行实例的主窗体并前置。
-            foreach (var process in System.Diagnostics.Process.GetProcessesByName(
-                System.IO.Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "app")))
-            {
-                if (process.Id == Environment.ProcessId)
-                {
-                    continue;
-                }
+            using var client = new NamedPipeClientStream(
+                ".", PipeName, PipeDirection.Out);
 
-                if (process.MainWindowHandle != IntPtr.Zero)
-                {
-                    NativeMethods.ShowWindow(process.MainWindowHandle, 9);
-                    NativeMethods.SetForegroundWindow(process.MainWindowHandle);
-                    break;
-                }
-            }
+            client.Connect(timeout: 3000);
+
+            byte[] message = "show"u8.ToArray();
+            client.Write(message, 0, message.Length);
+            client.Flush();
         }
-        catch
+        catch (Exception ex)
         {
-            // 激活失败不影响本次启动，直接退出即可。
+            // 通知失败时直接退出即可，不影响第一个实例的运行。
+            try
+            {
+                File.AppendAllText(
+                    Path.Combine(ConfigPaths.LogDirectory, "app.log"),
+                    $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} 通知已有实例失败：{ex.Message}{Environment.NewLine}");
+            }
+            catch
+            {
+                // 日志写入失败时不能再次抛出。
+            }
         }
     }
 
@@ -108,7 +121,7 @@ internal static class Program
         private readonly TrayIcon _tray;
         private readonly MainForm _mainForm;
         private readonly System.Windows.Forms.Timer _timer;
-
+        private readonly CancellationTokenSource _pipeShutdown = new();
         private AppConfig _config;
         private int _recoveryCount;
         private DateTimeOffset? _lastRecovery;
@@ -165,11 +178,102 @@ internal static class Program
             _timer.Tick += (_, _) => RunCheck(manual: false);
             _timer.Start();
 
+            StartPipeListener();
+
             _mainForm.ApplyLocalization();
             _mainForm.UpdateStatistics(_recoveryCount, _lastRecovery);
 
             // 启动后先做一次检测，让用户立刻看到真实占用。
             _ = Task.Run(() => RunCheck(manual: false));
+
+            // 消息循环启动后，WindowsFormsSynchronizationContext 才会绑定到 UI 线程。
+            // 用一次性 Idle 事件捕获它，供管道监听等后台任务调度使用。
+            Application.Idle += CaptureUiContext;
+        }
+
+        /// <summary>是否已经捕获过 UI 同步上下文。</summary>
+        private bool _uiContextCaptured;
+
+        /// <summary>UI 同步上下文，消息循环启动后可用。</summary>
+        private SynchronizationContext? _uiContext;
+
+        /// <summary>消息循环启动前收到的显示请求。</summary>
+        private bool _pendingShowRequest;
+
+        /// <summary>
+        /// 捕获 UI 同步上下文。
+        /// </summary>
+        private void CaptureUiContext(object? sender, EventArgs e)
+        {
+            if (_uiContextCaptured)
+            {
+                return;
+            }
+
+            _uiContextCaptured = true;
+            Application.Idle -= CaptureUiContext;
+
+            _uiContext = SynchronizationContext.Current
+                ?? new WindowsFormsSynchronizationContext();
+
+            if (_pendingShowRequest)
+            {
+                _pendingShowRequest = false;
+                _uiContext.Post(_ => ShowMainFormCore(), null);
+            }
+        }
+
+        /// <summary>
+        /// 启动命名管道监听，用于接收其他实例"显示主窗口"的请求。
+        /// </summary>
+        private void StartPipeListener()
+        {
+            _ = Task.Run(async () =>
+            {
+                while (!_pipeShutdown.IsCancellationRequested)
+                {
+                    try
+                    {
+                        using var server = new NamedPipeServerStream(
+                            PipeName,
+                            PipeDirection.In,
+                            NamedPipeServerStream.MaxAllowedServerInstances,
+                            PipeTransmissionMode.Byte,
+                            PipeOptions.Asynchronous);
+
+                        await server.WaitForConnectionAsync(_pipeShutdown.Token);
+
+                        var buffer = new byte[16];
+                        int read = await server.ReadAsync(buffer, _pipeShutdown.Token);
+
+                        if (read > 0)
+                        {
+                            // 通过 UI 同步上下文回到界面线程操作窗口。
+                            var context = _uiContext;
+
+                            if (context is not null)
+                            {
+                                context.Post(_ => ShowMainFormCore(), null);
+                            }
+                            else
+                            {
+                                // 消息循环尚未启动，先记下请求，
+                                // 由首次空闲事件补上。
+                                _pendingShowRequest = true;
+                            }
+                        }
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                    catch (Exception ex)
+                    {
+                        Log("管道监听异常：" + ex.Message);
+                        await Task.Delay(1000);
+                    }
+                }
+            });
         }
 
         /// <summary>
@@ -182,7 +286,8 @@ internal static class Program
             {
                 string result = _engine.Tick(manual);
 
-                _mainForm.BeginInvoke(() =>
+                // 主窗口各更新方法内部已处理线程切换，此处直接调用即可。
+                void ApplyToUi()
                 {
                     _mainForm.UpdateUsage(_engine.LastSamplePercent);
                     _mainForm.UpdateState(_engine.State);
@@ -195,7 +300,9 @@ internal static class Program
 
                         NotifyForEvent(_engine.LastEvent);
                     }
-                });
+                }
+
+                ApplyToUi();
 
                 Log($"检测：{result}");
             }
@@ -269,7 +376,33 @@ internal static class Program
         /// </summary>
         private void OpenSettings()
         {
-            using var form = new SettingsForm(_i18n, _config);
+            Log("打开设置对话框");
+
+            // 避免重复点击打开多个设置窗口。
+            foreach (Form existing in Application.OpenForms)
+            {
+                if (existing is SettingsForm existingSettings)
+                {
+                    existingSettings.BringToFront();
+                    existingSettings.Focus();
+                    return;
+                }
+            }
+
+            SettingsForm form;
+
+            try
+            {
+                form = new SettingsForm(_i18n, _config);
+            }
+            catch (Exception ex)
+            {
+                // 界面构建失败时必须能看到原因，
+                // 否则表现为"点了没反应"。
+                Log("创建设置对话框失败：" + ex);
+                MessageBox.Show(ex.Message, _i18n.Get("error.title"));
+                return;
+            }
 
             form.Saved += updated =>
             {
@@ -287,11 +420,19 @@ internal static class Program
 
                 _timer.Interval = Math.Max(1, updated.SampleIntervalSeconds) * 1000;
                 _mainForm.UpdateUsage(_engine.LastSamplePercent);
+
+                form.Close();
             };
 
             form.AutoStartChanged += SetAutoStart;
 
-            form.ShowDialog(_mainForm);
+            // 用非模态显示：主窗口常驻托盘、状态为隐藏，
+            // 模态对话框以隐藏窗口为 owner 时不会正确呈现。
+            // 非模态还避免阻塞 UI 线程上的消息处理，
+            // 否则对话框打开期间定时采样无法更新界面。
+            form.FormClosed += (_, _) => form.Dispose();
+            form.Show();
+            form.BringToFront();
         }
 
         /// <summary>
@@ -320,10 +461,35 @@ internal static class Program
         /// </summary>
         private void ShowMainForm()
         {
+            Log("ShowMainForm 被调用");
+
+            // 管道监听在后台线程上，窗体操作必须回到 UI 线程。
+            // 用主窗体做调度器不可靠——它被隐藏后句柄可能尚未创建，
+            // 此时 BeginInvoke 会抛异常。
+            // 统一走 UI 同步上下文，它在消息循环启动后自动可用。
+            var context = _uiContext;
+
+            if (context is not null)
+            {
+                context.Post(_ => ShowMainFormCore(), null);
+                return;
+            }
+
+            ShowMainFormCore();
+        }
+
+        /// <summary>
+        /// 在 UI 线程上真正显示主窗口。
+        /// </summary>
+        private void ShowMainFormCore()
+        {
+
             if (!_mainForm.Visible)
             {
                 _mainForm.Show();
             }
+
+            Log($"窗口可见={_mainForm.Visible} 句柄={_mainForm.Handle}");
 
             if (_mainForm.WindowState == FormWindowState.Minimized)
             {
@@ -377,7 +543,9 @@ internal static class Program
         private void ExitApplication()
         {
             _timer.Stop();
+            _pipeShutdown.Cancel();
             _tray.Hide();
+            _mainForm.AllowClose = true;
             _mainForm.Close();
             ExitThread();
         }

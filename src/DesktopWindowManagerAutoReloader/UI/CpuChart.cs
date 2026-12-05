@@ -100,7 +100,8 @@ public sealed class CpuChart : Control
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.Clear(BackColor);
 
-        var plot = new RectangleF(38, 10, Width - 48, Height - 24);
+        // 右侧留出 34 像素给阈值标注，避免数字被裁掉。
+        var plot = new RectangleF(38, 10, Width - 72, Height - 24);
 
         if (plot.Width <= 0 || plot.Height <= 0)
         {

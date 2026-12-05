@@ -15,7 +15,6 @@
     -->
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>false</SelfContained>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <InvariantGlobalization>false</InvariantGlobalization>
     <ApplicationIcon>Resources\app.ico</ApplicationIcon>
@@ -23,11 +22,15 @@
     <AssemblyTitle>Desktop Window Manager Auto Reloader</AssemblyTitle>
     <Company>Desktop Guard</Company>
     <Version>1.0.0</Version>
+
+    <!-- 调试符号不需要随发布分发 -->
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
   <!-- i18n 语言资源随发布一起复制到输出目录 -->
   <ItemGroup>
-    <None Update="Resources\i18n\**\*.json">
+    <None Update="Resources\i18n\**\*.json" Link="i18n\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>

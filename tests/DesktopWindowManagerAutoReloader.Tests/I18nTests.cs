@@ -116,6 +116,7 @@ public class I18nTests
         "main.label.cpu", "main.label.threshold", "main.label.uptime", "main.label.recoveryCount",
         "main.label.lastRecovery", "main.label.never", "main.chart.empty", "main.events.empty",
         "main.events.columns", "main.button.export", "main.button.checkNow", "main.button.clearEvents",
+        "main.events.colTime", "main.events.colUsage", "main.events.colEvidence", "main.events.colResult",
         "main.button.settings", "main.closeToTray",
         "settings.title", "settings.section.general", "settings.section.threshold",
         "settings.section.evidence", "settings.section.language", "settings.check.autoRecover",

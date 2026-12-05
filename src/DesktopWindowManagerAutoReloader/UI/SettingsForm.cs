@@ -26,6 +26,15 @@ public sealed class SettingsForm : Form
 
     private readonly ComboBox _languageBox = new();
 
+    // 需要本地化的标签，按用途分组保存。
+    private readonly List<(Label Label, string Key)> _sectionLabels = new();
+    private readonly List<(Label Label, string Key)> _hintLabels = new();
+    private readonly List<(Label Label, string Key)> _numberLabels = new();
+    private Label _languageLabel = new();
+    private Button _saveButton = new();
+    private Button _cancelButton = new();
+    private Button _resetButton = new();
+
     /// <summary>
     /// 构造设置对话框。
     /// </summary>
@@ -57,7 +66,7 @@ public sealed class SettingsForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ClientSize = new Size(520, 470);
+        ClientSize = new Size(520, 500);
         BackColor = Theme.Background;
         Font = new Font("Microsoft YaHei UI", 9f);
 
@@ -66,9 +75,15 @@ public sealed class SettingsForm : Form
             Dock = DockStyle.Fill,
             Padding = new Padding(18),
             ColumnCount = 2,
-            RowCount = 15,
+            RowCount = 17,
             BackColor = Theme.Background,
         };
+
+        // 所有行按内容撑开高度，否则提示文字会被裁掉。
+        for (int i = 0; i < 17; i++)
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
 
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 210));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -85,22 +100,33 @@ public sealed class SettingsForm : Form
         // 阈值区
         AddSection(layout, 4, "settings.section.threshold");
 
-        AddNumber(layout, 5, _thresholdInput, "settings.label.threshold", 10, 1000);
-        AddNumber(layout, 6, _sampleIntervalInput, "settings.label.sampleInterval", 1, 3600);
-        AddNumber(layout, 7, _confirmCountInput, "settings.label.confirmCount", 1, 100);
-        AddNumber(layout, 8, _confirmSampleInput, "settings.label.confirmSample", 1, 600);
-        AddNumber(layout, 9, _cooldownInput, "settings.label.cooldown", 0, 720);
+        AddNumber(layout, 5, _thresholdInput, "settings.label.threshold",
+            SettingsModel.ThresholdMin, SettingsModel.ThresholdMax);
+        AddNumber(layout, 6, _sampleIntervalInput, "settings.label.sampleInterval",
+            SettingsModel.SampleIntervalMin, SettingsModel.SampleIntervalMax);
+        AddNumber(layout, 7, _confirmCountInput, "settings.label.confirmCount",
+            SettingsModel.ConfirmCountMin, SettingsModel.ConfirmCountMax);
+        AddNumber(layout, 8, _confirmSampleInput, "settings.label.confirmSample",
+            SettingsModel.ConfirmSampleMin, SettingsModel.ConfirmSampleMax);
+        AddNumber(layout, 9, _cooldownInput, "settings.label.cooldown",
+            SettingsModel.CooldownMin, SettingsModel.CooldownMax);
+
+        // 证据保留策略：份数与单份体积上限。
+        AddNumber(layout, 10, _maxTraceFilesInput, "settings.label.maxTraceFiles",
+            SettingsModel.MaxTraceFilesMin, SettingsModel.MaxTraceFilesMax);
+        AddNumber(layout, 11, _maxTraceSizeInput, "settings.label.maxTraceSize",
+            SettingsModel.MaxTraceSizeMin, SettingsModel.MaxTraceSizeMax);
 
         // 证据区
-        AddSection(layout, 10, "settings.section.evidence");
+        AddSection(layout, 12, "settings.section.evidence");
 
-        AddCheck(layout, 11, _captureTraceBox, "settings.check.captureTrace");
-        AddHint(layout, 12, "settings.check.captureTrace.hint");
+        AddCheck(layout, 13, _captureTraceBox, "settings.check.captureTrace");
+        AddHint(layout, 14, "settings.check.captureTrace.hint");
 
         // 语言区
-        AddSection(layout, 13, "settings.section.language");
+        AddSection(layout, 15, "settings.section.language");
 
-        var languageLabel = new Label
+        _languageLabel = new Label
         {
             Text = "settings.label.language",
             AutoSize = true,
@@ -115,8 +141,8 @@ public sealed class SettingsForm : Form
             _languageBox.Items.Add(LanguageDisplayName(lang));
         }
 
-        layout.Controls.Add(languageLabel, 0, 14);
-        layout.Controls.Add(_languageBox, 1, 14);
+        layout.Controls.Add(_languageLabel, 0, 16);
+        layout.Controls.Add(_languageBox, 1, 16);
 
         // 按钮栏
         var buttons = new FlowLayoutPanel
@@ -128,22 +154,22 @@ public sealed class SettingsForm : Form
             BackColor = Theme.Background,
         };
 
-        var saveButton = new Button { Text = "Save", AutoSize = true, Height = 30, Width = 84 };
-        saveButton.Click += (_, _) => Commit();
+        _saveButton = new Button { Text = "Save", AutoSize = true, Height = 30, Width = 84 };
+        _saveButton.Click += (_, _) => Commit();
 
-        var cancelButton = new Button { Text = "Cancel", AutoSize = true, Height = 30, Width = 84 };
-        cancelButton.Click += (_, _) => DialogResult = DialogResult.Cancel;
+        _cancelButton = new Button { Text = "Cancel", AutoSize = true, Height = 30, Width = 84 };
+        _cancelButton.Click += (_, _) => Close();
 
-        var resetButton = new Button { Text = "Reset", AutoSize = true, Height = 30, Width = 84 };
-        resetButton.Click += (_, _) =>
+        _resetButton = new Button { Text = "Reset", AutoSize = true, Height = 30, Width = 84 };
+        _resetButton.Click += (_, _) =>
         {
             var defaults = new AppConfig();
             ApplyToInputs(defaults);
         };
 
-        buttons.Controls.Add(saveButton);
-        buttons.Controls.Add(cancelButton);
-        buttons.Controls.Add(resetButton);
+        buttons.Controls.Add(_saveButton);
+        buttons.Controls.Add(_cancelButton);
+        buttons.Controls.Add(_resetButton);
 
         Controls.Add(layout);
         Controls.Add(buttons);
@@ -152,7 +178,7 @@ public sealed class SettingsForm : Form
     /// <summary>
     /// 添加一个分区标题。
     /// </summary>
-    private static void AddSection(TableLayoutPanel layout, int row, string text)
+    private void AddSection(TableLayoutPanel layout, int row, string text)
     {
         var label = new Label
         {
@@ -166,6 +192,8 @@ public sealed class SettingsForm : Form
 
         layout.Controls.Add(label, 0, row);
         layout.SetColumnSpan(label, 2);
+
+        _sectionLabels.Add((label, text));
     }
 
     /// <summary>
@@ -183,7 +211,7 @@ public sealed class SettingsForm : Form
     /// <summary>
     /// 添加一行提示文字。
     /// </summary>
-    private static void AddHint(TableLayoutPanel layout, int row, string text)
+    private void AddHint(TableLayoutPanel layout, int row, string text)
     {
         var label = new Label
         {
@@ -196,12 +224,14 @@ public sealed class SettingsForm : Form
 
         layout.Controls.Add(label, 0, row);
         layout.SetColumnSpan(label, 2);
+
+        _hintLabels.Add((label, text));
     }
 
     /// <summary>
     /// 添加一个数值输入项。
     /// </summary>
-    private static void AddNumber(
+    private void AddNumber(
         TableLayoutPanel layout,
         int row,
         NumericUpDown input,
@@ -216,13 +246,17 @@ public sealed class SettingsForm : Form
             Anchor = AnchorStyles.Left,
         };
 
-        input.Minimum = min;
+        // 先设上限再设下限：NumericUpDown 在调整 Minimum 时会把当前值夹进新范围，
+        // 顺序反了可能把值夹到一个不期望的中间状态。
         input.Maximum = max;
+        input.Minimum = min;
         input.Dock = DockStyle.Left;
         input.Width = 100;
 
         layout.Controls.Add(label, 0, row);
         layout.Controls.Add(input, 1, row);
+
+        _numberLabels.Add((label, text));
     }
 
     /// <summary>
@@ -243,14 +277,14 @@ public sealed class SettingsForm : Form
         _runAtStartupBox.Checked = config.RunAtStartup;
         _captureTraceBox.Checked = config.CaptureTrace;
 
-        _thresholdInput.Value = Clamp(config.ThresholdPercent, 10, 1000);
-        _sampleIntervalInput.Value = Clamp(config.SampleIntervalSeconds, 1, 3600);
-        _confirmCountInput.Value = Clamp(config.ConfirmCount, 1, 100);
-        _confirmSampleInput.Value = Clamp(config.ConfirmSampleSeconds, 1, 600);
-        _traceSecondsInput.Value = Clamp(config.TraceSeconds, 0, 600);
-        _cooldownInput.Value = Clamp(config.CooldownHours, 0, 720);
-        _maxTraceFilesInput.Value = Clamp(config.MaxTraceFiles, 0, 100);
-        _maxTraceSizeInput.Value = Clamp(config.MaxTraceFileSizeMb, 1, 4096);
+        SetNumber(_thresholdInput, config.ThresholdPercent);
+        SetNumber(_sampleIntervalInput, config.SampleIntervalSeconds);
+        SetNumber(_confirmCountInput, config.ConfirmCount);
+        SetNumber(_confirmSampleInput, config.ConfirmSampleSeconds);
+        SetNumber(_traceSecondsInput, config.TraceSeconds);
+        SetNumber(_cooldownInput, config.CooldownHours);
+        SetNumber(_maxTraceFilesInput, config.MaxTraceFiles);
+        SetNumber(_maxTraceSizeInput, config.MaxTraceFileSizeMb);
 
         int index = I18n.SupportedLanguages.ToList().IndexOf(config.Language);
         _languageBox.SelectedIndex = index >= 0 ? index : 0;
@@ -261,21 +295,20 @@ public sealed class SettingsForm : Form
     /// </summary>
     private void Commit()
     {
-        var updated = new AppConfig
-        {
-            ThresholdPercent = (int)_thresholdInput.Value,
-            SampleIntervalSeconds = (int)_sampleIntervalInput.Value,
-            ConfirmCount = (int)_confirmCountInput.Value,
-            ConfirmSampleSeconds = (int)_confirmSampleInput.Value,
-            TraceSeconds = (int)_traceSecondsInput.Value,
-            CooldownHours = (int)_cooldownInput.Value,
-            MaxTraceFiles = (int)_maxTraceFilesInput.Value,
-            MaxTraceFileSizeMb = (int)_maxTraceSizeInput.Value,
-            CaptureTrace = _captureTraceBox.Checked,
-            AutoRecover = _autoRecoverBox.Checked,
-            RunAtStartup = _runAtStartupBox.Checked,
-            Language = I18n.SupportedLanguages[_languageBox.SelectedIndex],
-        };
+        var updated = SettingsModel.Create(
+            _config,
+            autoRecover: _autoRecoverBox.Checked,
+            runAtStartup: _runAtStartupBox.Checked,
+            captureTrace: _captureTraceBox.Checked,
+            threshold: (int)_thresholdInput.Value,
+            sampleInterval: (int)_sampleIntervalInput.Value,
+            confirmCount: (int)_confirmCountInput.Value,
+            confirmSample: (int)_confirmSampleInput.Value,
+            traceSeconds: (int)_traceSecondsInput.Value,
+            cooldownHours: (int)_cooldownInput.Value,
+            maxTraceFiles: (int)_maxTraceFilesInput.Value,
+            maxTraceSizeMb: (int)_maxTraceSizeInput.Value,
+            language: I18n.SupportedLanguages[_languageBox.SelectedIndex]);
 
         Saved?.Invoke(updated);
         DialogResult = DialogResult.OK;
@@ -288,9 +321,31 @@ public sealed class SettingsForm : Form
     {
         Text = _i18n.Get("settings.title");
 
+        // 分区标题、提示、数值项标签统一按资源键替换。
+        foreach (var (label, key) in _sectionLabels)
+        {
+            label.Text = _i18n.Get(key);
+        }
+
+        foreach (var (label, key) in _hintLabels)
+        {
+            label.Text = _i18n.Get(key);
+        }
+
+        foreach (var (label, key) in _numberLabels)
+        {
+            label.Text = _i18n.Get(key);
+        }
+
+        _languageLabel.Text = _i18n.Get("settings.label.language");
+
         _autoRecoverBox.Text = _i18n.Get("settings.check.autoRecover");
-        _runAtStartupBox.Text = _i18n.Get("tray.menu.autoStart");
+        _runAtStartupBox.Text = _i18n.Get("settings.check.runAtStartup");
         _captureTraceBox.Text = _i18n.Get("settings.check.captureTrace");
+
+        _saveButton.Text = _i18n.Get("settings.button.save");
+        _cancelButton.Text = _i18n.Get("settings.button.cancel");
+        _resetButton.Text = _i18n.Get("settings.button.reset");
     }
 
     /// <summary>
@@ -307,11 +362,16 @@ public sealed class SettingsForm : Form
     };
 
     /// <summary>
-    /// 把数值夹取到控件允许的区间。
+    /// 给数值控件赋值，值超出控件范围时夹取到范围内。
     /// </summary>
-    /// <param name="value">原值。</param>
-    /// <param name="min">下限。</param>
-    /// <param name="max">上限。</param>
-    /// <returns>夹取后的值。</returns>
-    private static int Clamp(int value, int min, int max) => Math.Clamp(value, min, max);
+    /// <remarks>
+    /// NumericUpDown 在值越界时会直接抛异常，
+    /// 而配置文件可能被手工编辑成越界值，因此这里必须自行夹取。
+    /// </remarks>
+    /// <param name="input">数值控件。</param>
+    /// <param name="value">目标值。</param>
+    private static void SetNumber(NumericUpDown input, int value)
+    {
+        input.Value = Math.Clamp(value, (int)input.Minimum, (int)input.Maximum);
+    }
 }

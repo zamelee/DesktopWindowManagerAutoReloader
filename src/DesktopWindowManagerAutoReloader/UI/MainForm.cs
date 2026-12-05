@@ -30,6 +30,16 @@ public sealed class MainForm : Form
     private Button _clearButton = new();
     private CheckBox _autoStartBox = new();
 
+    // 统计区的三个标题，切换语言时需要重新设置文本。
+    private Label _uptimeCaption = new();
+    private Label _recoveryCaption = new();
+    private Label _lastRecoveryCaption = new();
+
+    // 分区标题与表格列标题，同样需要本地化。
+    private Label _statusTitle = new();
+    private Label _chartTitle = new();
+    private Label _eventsTitle = new();
+
     private readonly List<WatchdogEvent> _events = new();
     private DateTimeOffset _startTime = DateTimeOffset.Now;
 
@@ -53,6 +63,48 @@ public sealed class MainForm : Form
 
         BuildLayout();
         ApplyLocalization();
+    }
+
+    /// <summary>
+    /// 窗口关闭时改为隐藏到托盘，而不是退出程序。
+    /// </summary>
+    /// <remarks>
+    /// 用户从窗口标题栏关闭按钮退出是常见预期，
+    /// 但对一个常驻守护工具来说，误关掉等于失去保护，
+    /// 因此关闭即隐藏，真正的退出放在托盘菜单里。
+    /// </remarks>
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        if (e.CloseReason == CloseReason.UserClosing && !AllowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnFormClosing(e);
+    }
+
+    /// <summary>
+    /// 是否允许真正关闭窗口。
+    /// </summary>
+    /// <remarks>
+    /// 只有从托盘菜单选择"退出"时才会置为 true，
+    /// 普通的标题栏关闭按钮仍然只是隐藏到托盘。
+    /// </remarks>
+    public bool AllowClose { get; set; }
+
+    /// <summary>
+    /// 窗口首次显示时保持隐藏状态。
+    /// </summary>
+    /// <remarks>
+    /// 窗体是 Application.Run 的主窗体，会在启动时自动显示。
+    /// 这里在首次显示事件里立即隐藏，实现"以托盘方式启动"。
+    /// </remarks>
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        Hide();
     }
 
     /// <summary>触发一次手动检测。</summary>
@@ -79,6 +131,14 @@ public sealed class MainForm : Form
     /// <param name="percent">占用百分比。</param>
     public void UpdateUsage(double percent)
     {
+        // 后台线程调用时切回 UI 线程，避免跨线程访问控件。
+        // 句柄尚未创建时 InvokeRequired 恒为 false，此时直接更新是安全的。
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(new Action(() => UpdateUsage(percent)));
+            return;
+        }
+
         _valueLabel.Text = percent.ToString("F1") + "%";
 
         _chart.AddPoint(percent);
@@ -91,6 +151,12 @@ public sealed class MainForm : Form
     /// <param name="state">当前状态。</param>
     public void UpdateState(WatchdogState state)
     {
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(new Action(() => UpdateState(state)));
+            return;
+        }
+
         string key = state switch
         {
             WatchdogState.Healthy => "state.healthy",
@@ -118,6 +184,12 @@ public sealed class MainForm : Form
     /// <param name="lastRecovery">上次恢复时间，可为空。</param>
     public void UpdateStatistics(int recoveryCount, DateTimeOffset? lastRecovery)
     {
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(new Action(() => UpdateStatistics(recoveryCount, lastRecovery)));
+            return;
+        }
+
         _recoveryCountLabel.Text = recoveryCount.ToString();
         _lastRecoveryLabel.Text = lastRecovery is null
             ? _i18n.Get("main.label.never")
@@ -129,6 +201,12 @@ public sealed class MainForm : Form
     /// </summary>
     public void UpdateUptime()
     {
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(new Action(UpdateUptime));
+            return;
+        }
+
         TimeSpan uptime = DateTimeOffset.Now - _startTime;
         _uptimeLabel.Text = $"{(int)uptime.TotalHours:D2}:{uptime.Minutes:D2}:{uptime.Seconds:D2}";
     }
@@ -139,6 +217,12 @@ public sealed class MainForm : Form
     /// <param name="watchdogEvent">事件。</param>
     public void AddEvent(WatchdogEvent watchdogEvent)
     {
+        if (IsHandleCreated && InvokeRequired)
+        {
+            BeginInvoke(new Action(() => AddEvent(watchdogEvent)));
+            return;
+        }
+
         _events.Insert(0, watchdogEvent);
         RefreshEventList();
     }
@@ -156,7 +240,23 @@ public sealed class MainForm : Form
     public void ApplyLocalization()
     {
         Text = _i18n.Get("app.name");
-        _valueLabel.Text = _valueLabel.Text;
+
+        _uptimeCaption.Text = _i18n.Get("main.label.uptime");
+        _recoveryCaption.Text = _i18n.Get("main.label.recoveryCount");
+        _lastRecoveryCaption.Text = _i18n.Get("main.label.lastRecovery");
+
+        _statusTitle.Text = _i18n.Get("main.section.status");
+        _chartTitle.Text = _i18n.Get("main.section.chart");
+        _eventsTitle.Text = _i18n.Get("main.section.events");
+
+        // 事件列表的列标题。
+        if (_eventList.Columns.Count >= 4)
+        {
+            _eventList.Columns[0].Text = _i18n.Get("main.events.colTime");
+            _eventList.Columns[1].Text = _i18n.Get("main.events.colUsage");
+            _eventList.Columns[2].Text = _i18n.Get("main.events.colEvidence");
+            _eventList.Columns[3].Text = _i18n.Get("main.events.colResult");
+        }
 
         _chart.SetEmptyText(_i18n.Get("main.chart.empty"));
         _checkButton.Text = _i18n.Get("main.button.checkNow");
@@ -186,12 +286,11 @@ public sealed class MainForm : Form
         var statusPanel = new Panel
         {
             Location = new Point(16, 16),
-            Size = new Size(688, 118),
+            Size = new Size(688, 132),
             BackColor = Theme.Surface,
-            Padding = new Padding(18),
         };
 
-        var statusTitle = new Label
+        _statusTitle = new Label
         {
             Text = "状态",
             ForeColor = Theme.TextSecondary,
@@ -204,7 +303,7 @@ public sealed class MainForm : Form
             Text = "0.0%",
             Font = new Font("Segoe UI", 30f, FontStyle.Bold),
             ForeColor = Theme.TextPrimary,
-            Location = new Point(18, 38),
+            Location = new Point(18, 32),
             AutoSize = true,
         };
 
@@ -213,7 +312,7 @@ public sealed class MainForm : Form
             Text = "正常",
             Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold),
             ForeColor = Theme.Healthy,
-            Location = new Point(175, 52),
+            Location = new Point(172, 46),
             AutoSize = true,
         };
 
@@ -221,59 +320,87 @@ public sealed class MainForm : Form
         {
             Text = string.Empty,
             ForeColor = Theme.TextSecondary,
-            Location = new Point(18, 84),
+            Location = new Point(18, 82),
             AutoSize = true,
         };
 
+        // 统计区用三列一行的网格，每个格子里标题在上、数值在下。
         var statsPanel = new TableLayoutPanel
         {
-            Location = new Point(330, 16),
-            Size = new Size(340, 86),
+            Location = new Point(326, 20),
+            Size = new Size(344, 48),
             ColumnCount = 3,
-            RowCount = 2,
+            RowCount = 1,
             BackColor = Theme.Surface,
         };
 
-        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
-        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 35));
+        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34));
+        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28));
+        statsPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 38));
 
-        _uptimeLabel = new Label { AutoSize = true, ForeColor = Theme.TextPrimary };
-        _recoveryCountLabel = new Label { AutoSize = true, ForeColor = Theme.TextPrimary };
-        _lastRecoveryLabel = new Label { AutoSize = true, ForeColor = Theme.TextPrimary };
+        // 行高必须显式指定，否则单元格里放 Dock=Fill 的容器会得到 0 高度。
+        statsPanel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-        AddStat(statsPanel, 0, 0, "已运行", _uptimeLabel);
-        AddStat(statsPanel, 0, 1, "累计恢复", _recoveryCountLabel);
-        AddStat(statsPanel, 1, 1, "上次恢复", _lastRecoveryLabel);
+        // 这些标签用 Dock=Fill 填充单元格，因此必须关闭 AutoSize，
+        // 否则控件高度为 0，文字不可见。
+        _uptimeLabel = new Label { AutoSize = false, ForeColor = Theme.TextPrimary };
+        _recoveryCountLabel = new Label { AutoSize = false, ForeColor = Theme.TextPrimary };
+        _lastRecoveryLabel = new Label { AutoSize = false, ForeColor = Theme.TextPrimary };
+
+        // 初始值，避免启动瞬间出现空白。
+        _uptimeLabel.Text = "00:00:00";
+        _recoveryCountLabel.Text = "0";
+        _lastRecoveryLabel.Text = "-";
+
+        _uptimeCaption = AddStat(statsPanel, 0, 0, "已运行", _uptimeLabel);
+        _recoveryCaption = AddStat(statsPanel, 1, 0, "累计恢复", _recoveryCountLabel);
+        _lastRecoveryCaption = AddStat(statsPanel, 2, 0, "上次恢复", _lastRecoveryLabel);
 
         // 趋势图卡片
         var chartPanel = new Panel
         {
-            Location = new Point(16, 146),
-            Size = new Size(688, 190),
+            Location = new Point(16, 160),
+            Size = new Size(688, 196),
             BackColor = Theme.Surface,
-            Padding = new Padding(10),
+        };
+
+        _chartTitle = new Label
+        {
+            Text = "占用趋势",
+            ForeColor = Theme.TextSecondary,
+            Location = new Point(14, 8),
+            AutoSize = true,
         };
 
         _chart = new CpuChart
         {
-            Dock = DockStyle.Fill,
-            Location = new Point(10, 10),
+            Location = new Point(10, 30),
+            Size = new Size(668, 158),
         };
 
         chartPanel.Controls.Add(_chart);
+        chartPanel.Controls.Add(_chartTitle);
 
         // 事件列表
         var listPanel = new Panel
         {
-            Location = new Point(16, 348),
-            Size = new Size(688, 150),
+            Location = new Point(16, 368),
+            Size = new Size(688, 138),
             BackColor = Theme.Surface,
+        };
+
+        _eventsTitle = new Label
+        {
+            Text = "事件记录",
+            ForeColor = Theme.TextSecondary,
+            Location = new Point(14, 8),
+            AutoSize = true,
         };
 
         _eventList = new ListView
         {
-            Dock = DockStyle.Fill,
+            Location = new Point(10, 28),
+            Size = new Size(668, 102),
             View = View.Details,
             FullRowSelect = true,
             GridLines = false,
@@ -284,14 +411,15 @@ public sealed class MainForm : Form
         _eventList.Columns.Add("时间", 150);
         _eventList.Columns.Add("占用", 80);
         _eventList.Columns.Add("证据", 130);
-        _eventList.Columns.Add("结果", 300);
+        _eventList.Columns.Add("结果", 320);
 
         listPanel.Controls.Add(_eventList);
+        listPanel.Controls.Add(_eventsTitle);
 
         // 底部按钮栏
         var buttonPanel = new FlowLayoutPanel
         {
-            Location = new Point(16, 508),
+            Location = new Point(16, 516),
             Size = new Size(688, 40),
             FlowDirection = FlowDirection.LeftToRight,
             BackColor = Theme.Background,
@@ -330,7 +458,7 @@ public sealed class MainForm : Form
         Controls.Add(listPanel);
         Controls.Add(buttonPanel);
 
-        statusPanel.Controls.Add(statusTitle);
+        statusPanel.Controls.Add(_statusTitle);
         statusPanel.Controls.Add(_valueLabel);
         statusPanel.Controls.Add(_stateLabel);
         statusPanel.Controls.Add(_detailLabel);
@@ -340,27 +468,44 @@ public sealed class MainForm : Form
     /// <summary>
     /// 在统计表格中添加一个条目。
     /// </summary>
-    private static void AddStat(
+    /// <returns>标题标签，调用方保存它以便切换语言时更新文本。</returns>
+    private static Label AddStat(
         TableLayoutPanel panel,
         int column,
         int row,
         string caption,
         Label value)
     {
+        // 标题与数值放进同一个容器再入格，
+        // 直接 Add 到同一格会互相覆盖。
+        var cell = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Theme.Surface,
+            Margin = new Padding(0),
+            Height = 44,
+        };
+
         var captionLabel = new Label
         {
             Text = caption,
             ForeColor = Theme.TextSecondary,
-            AutoSize = true,
             Dock = DockStyle.Top,
-            Height = 18,
+            Height = 17,
+            AutoSize = false,
+            TextAlign = ContentAlignment.MiddleLeft,
         };
 
-        value.Dock = DockStyle.Top;
-        value.Height = 22;
+        value.Dock = DockStyle.Fill;
+        value.TextAlign = ContentAlignment.MiddleLeft;
+        value.AutoSize = false;
 
-        panel.Controls.Add(captionLabel, column, row);
-        panel.Controls.Add(value, column, row);
+        cell.Controls.Add(value);
+        cell.Controls.Add(captionLabel);
+
+        panel.Controls.Add(cell, column, row);
+
+        return captionLabel;
     }
 
     /// <summary>

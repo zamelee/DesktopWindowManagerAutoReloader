@@ -77,7 +77,13 @@ public sealed class WatchdogEngine
         // 冷却期内不采样、不动作，避免在刚恢复后立刻再次介入。
         if (!manual && _host.IsInCooldown())
         {
-            return "处于冷却期，本次不检测。";
+            // 仍然做一次轻量采样，让界面能显示当前占用。
+            // 冷却期的目的是不执行处置动作，不是停止观察。
+            // 用较短的窗口，冷却期内不必占用那么长的采样时间。
+            LastSamplePercent = _host.SampleCpuPercent(
+                Math.Min(config.SampleIntervalSeconds, config.ConfirmSampleSeconds));
+
+            return $"处于冷却期，当前占用 {LastSamplePercent:F1}%，本次不检测。";
         }
 
         switch (State)
@@ -182,6 +188,11 @@ public sealed class WatchdogEngine
             // 只取证不干预：这是默认模式，交给用户判断。
             ConsecutiveAboveThreshold = 0;
             SetState(WatchdogState.Healthy);
+
+            // 只取证不恢复时同样要记入冷却，
+            // 否则每轮采样都会重复抓一次 160MB 的 ETW，把磁盘占满。
+            _host.MarkActivity();
+
             Record(config, LastSamplePercent, tracePath, recovered: false, skipped: true,
                 "已自动取证，未开启自动恢复，等待用户处理。");
             return $"占用仍为 {LastSamplePercent:F1}%，已取证，自动恢复未开启。";
@@ -200,6 +211,9 @@ public sealed class WatchdogEngine
         SetState(WatchdogState.Recovering);
 
         bool success = _host.RestartTarget();
+
+        // 恢复动作同样要记入冷却，避免刚恢复就被再次判定为劣化。
+        _host.MarkActivity();
 
         ConsecutiveAboveThreshold = 0;
         SetState(WatchdogState.Healthy);
