@@ -1,0 +1,45 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+
+    <!--
+      发布参数：
+      PublishSingleFile 把 exe 与托管依赖打成单个文件，用户拿到手只需一个 exe。
+      SelfContained=false 依赖机器上已有的 .NET 8 运行时，避免再打进一份 60MB 的运行时。
+      EnableCompressionInSingleFile 压缩内嵌程序集，进一步缩小体积。
+    -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <Product>Desktop Window Manager Auto Reloader</Product>
+    <AssemblyTitle>Desktop Window Manager Auto Reloader</AssemblyTitle>
+    <Company>Desktop Guard</Company>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+
+  <!-- i18n 语言资源随发布一起复制到输出目录 -->
+  <ItemGroup>
+    <None Update="Resources\i18n\**\*.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </None>
+  </ItemGroup>
+
+  <!--
+    核心逻辑放在独立类库中，使 UI 与可测试逻辑彻底分离。
+    这样 WatchdogEngine / CpuSampler / ConfigStore 等都能被单元测试覆盖，
+    而不必启动 WinForms 界面。
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\DesktopWindowManagerAutoReloader.Core\DesktopWindowManagerAutoReloader.Core.csproj" />
+  </ItemGroup>
+
+</Project>

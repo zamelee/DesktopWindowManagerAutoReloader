@@ -1,0 +1,43 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{F5A35708-8EE2-4183-882E-68F5F7CB0F39}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopWindowManagerAutoReloader", "src\DesktopWindowManagerAutoReloader\DesktopWindowManagerAutoReloader.csproj", "{FC32DF2F-7979-4B87-9F15-00C77DC0386E}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{045C63C7-6053-4840-8D3F-A2C083D70356}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopWindowManagerAutoReloader.Tests", "tests\DesktopWindowManagerAutoReloader.Tests\DesktopWindowManagerAutoReloader.Tests.csproj", "{E5910395-B0FF-415D-AFCB-8781E837AB25}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DesktopWindowManagerAutoReloader.Core", "src\DesktopWindowManagerAutoReloader.Core\DesktopWindowManagerAutoReloader.Core.csproj", "{DD7A03FD-93AA-44A5-97BA-F5585BF337B6}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{FC32DF2F-7979-4B87-9F15-00C77DC0386E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FC32DF2F-7979-4B87-9F15-00C77DC0386E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FC32DF2F-7979-4B87-9F15-00C77DC0386E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FC32DF2F-7979-4B87-9F15-00C77DC0386E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E5910395-B0FF-415D-AFCB-8781E837AB25}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E5910395-B0FF-415D-AFCB-8781E837AB25}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E5910395-B0FF-415D-AFCB-8781E837AB25}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E5910395-B0FF-415D-AFCB-8781E837AB25}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DD7A03FD-93AA-44A5-97BA-F5585BF337B6}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DD7A03FD-93AA-44A5-97BA-F5585BF337B6}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DD7A03FD-93AA-44A5-97BA-F5585BF337B6}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DD7A03FD-93AA-44A5-97BA-F5585BF337B6}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{FC32DF2F-7979-4B87-9F15-00C77DC0386E} = {F5A35708-8EE2-4183-882E-68F5F7CB0F39}
+		{E5910395-B0FF-415D-AFCB-8781E837AB25} = {045C63C7-6053-4840-8D3F-A2C083D70356}
+		{DD7A03FD-93AA-44A5-97BA-F5585BF337B6} = {F5A35708-8EE2-4183-882E-68F5F7CB0F39}
+	EndGlobalSection
+EndGlobal
