@@ -25,4 +25,12 @@
     <ProjectReference Include="..\..\src\DesktopWindowManagerAutoReloader.Core\DesktopWindowManagerAutoReloader.Core.csproj" />
   </ItemGroup>
 
+  <!-- 本地化测试需要读取实际的语言资源文件 -->
+  <ItemGroup>
+    <None Include="..\..\src\DesktopWindowManagerAutoReloader\Resources\i18n\*.json"
+          Link="i18n\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
 </Project>
