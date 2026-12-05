@@ -37,6 +37,20 @@ public sealed class WatchdogEngine
     /// <summary>最近一次确认劣化时记录的事件，可为空。</summary>
     public WatchdogEvent? LastEvent { get; private set; }
 
+    /// <summary>
+    /// 历史事件列表，按时间倒序。
+    /// </summary>
+    /// <remarks>
+    /// 供界面事件列表与 CSV 导出使用。数量上限由 <see cref="MaxEventHistory"/> 控制，
+    /// 避免长时间运行后无限增长。
+    /// </remarks>
+    public IReadOnlyList<WatchdogEvent> LastEvents => _events;
+
+    /// <summary>保留的历史事件数量上限。</summary>
+    public const int MaxEventHistory = 200;
+
+    private readonly List<WatchdogEvent> _events = new();
+
     /// <summary>状态发生变化时触发，参数为新状态。</summary>
     public event Action<WatchdogState>? StateChanged;
 
@@ -207,7 +221,7 @@ public sealed class WatchdogEngine
         bool skipped,
         string detail)
     {
-        LastEvent = new WatchdogEvent
+        var watchEvent = new WatchdogEvent
         {
             Timestamp = DateTimeOffset.Now,
             CpuPercent = percent,
@@ -217,6 +231,14 @@ public sealed class WatchdogEngine
             Skipped = skipped,
             Detail = detail,
         };
+
+        LastEvent = watchEvent;
+        _events.Insert(0, watchEvent);
+
+        if (_events.Count > MaxEventHistory)
+        {
+            _events.RemoveRange(MaxEventHistory, _events.Count - MaxEventHistory);
+        }
     }
 
     /// <summary>
