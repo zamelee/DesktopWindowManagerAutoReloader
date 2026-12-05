@@ -1,3 +1,13 @@
+// 桌面防卡 / Desktop Window Manager Auto Reloader
+// Copyright (C) 2026 zamelee
+//
+// 本程序是自由软件：你可以按自由软件基础许可证的条款重新分发和/或修改它。
+// 本程序依 GNU Affero 通用公共许可证第 3 版发布。
+//
+// 本程序发布的版本带有明示的版权声明与许可证声明。
+// 若分发本程序的修改版，你必须向使用者提供修改版的完整对应源码。
+//
+// 许可证全文见仓库根目录的 LICENSE 文件。
 using DesktopWindowManagerAutoReloader.Core;
 
 namespace DesktopWindowManagerAutoReloader.Tests;

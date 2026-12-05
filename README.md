@@ -3,6 +3,26 @@
 监控 Windows 桌面窗口管理器（DWM）的 CPU 占用，确认劣化后先保存 ETW 现场证据，
 再按设定执行恢复。
 
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+
+## 许可证
+
+本项目采用 **GNU Affero General Public License v3.0**（AGPL-3.0）。
+
+AGPL 在 GPL 的基础上加了一条关键义务：如果你修改本软件并**通过网络提供服务**，
+必须向这些使用者提供你的修改版源码。对一个装在用户自己电脑上的桌面工具来说，
+这条主要是提醒——如果将来你基于它做网络服务，源码义务会延伸过去。
+
+分发本软件的二进制版本时，必须同时提供对应源码。本仓库即对应源码，
+每个版本都有对应的 Git 标签（tag），可直接按版本取用：
+
+```powershell
+git clone https://github.com/zamelee/DesktopWindowManagerAutoReloader.git
+git checkout v1.0.0
+```
+
+许可证全文见 [LICENSE](LICENSE)。
+
 ## 它解决什么问题
 
 Windows 桌面的交互卡顿（打字延迟、鼠标迟滞）有一个隐蔽的成因：

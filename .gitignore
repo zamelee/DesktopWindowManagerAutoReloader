@@ -17,6 +17,7 @@ traces/
 # 打包中间产物
 *.zip
 artifacts/
+work/
 
 # 系统文件
 Thumbs.db
